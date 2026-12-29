@@ -12,7 +12,7 @@ This is a learning project. It isn't connected to any real HR, payroll or IT sys
 | Triage and routing rules | Done, but the Jev call is only tested with canned responses so far |
 | Knowledge base search (RAG) | Planned |
 | Department handlers and written answers | Planned |
-| Web page (React + TypeScript) | Planned |
+| Web page (React + TypeScript) | Done: send a ticket, see where it goes, browse history |
 
 ## How triage works
 
@@ -27,7 +27,7 @@ The departments are `it`, `hr`, `finance` and `facilities`.
 
 ## Run it
 
-You need Docker and [uv](https://docs.astral.sh/uv/).
+You need Docker, [uv](https://docs.astral.sh/uv/) and Node.js 22.12 or newer.
 
 ```
 cp .env.example .env
@@ -36,7 +36,15 @@ cd backend
 uv run uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/docs to try the API. It works without an API key by using the keyword classifier. To use Jev, set `TYPESAFE_API_KEY` in `.env`; ticket text is then sent to TypeSafe, so don't put passwords or personal data in tickets.
+In a second terminal, start the web page:
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to try the API directly. It works without an API key by using the keyword classifier. To use Jev, set `TYPESAFE_API_KEY` in `.env`; ticket text is then sent to TypeSafe, so don't put passwords or personal data in tickets.
 
 ## API
 
@@ -64,14 +72,16 @@ uv run pytest
 uv run ruff check .
 ```
 
+To type-check and build the web page, run `npm run build` in `frontend`.
+
 Tests never call the real Jev API. Database tests use a separate `fastdesk_test` database and are skipped if Postgres isn't running.
 
 ## Built with
 
-Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 16 with pgvector, and Jev.
+Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 16 with pgvector, Jev, React, TypeScript, Vite and Tailwind CSS.
 
 ## Timeline
 
 - **25 November 2026:** planning started
 - **16 December 2026:** plan revised
-- **29 December 2026:** coding started, with the ticket API and triage
+- **29 December 2026:** coding started, with the ticket API, triage and web page
