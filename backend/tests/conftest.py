@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -10,6 +12,7 @@ from app.db.init_db import init_db
 from app.db.models import Base
 from app.db.session import get_db
 from app.main import app
+from app.rag import embeddings
 
 TEST_DB = "fastdesk_test"
 
@@ -18,6 +21,21 @@ TEST_DB = "fastdesk_test"
 def no_api_key(monkeypatch):
     """Never call the real Jev API from tests."""
     monkeypatch.setattr(settings, "typesafe_api_key", SecretStr(""))
+
+
+def fake_embed(text: str) -> list[float]:
+    """Count words into 384 buckets, so texts that share words get similar vectors."""
+    vector = [0.0] * 384
+    for word in text.lower().split():
+        vector[int(hashlib.sha256(word.encode()).hexdigest(), 16) % 384] += 1
+    return vector
+
+
+@pytest.fixture(autouse=True)
+def fake_embeddings(monkeypatch):
+    """Never load the real embedding model in tests."""
+    monkeypatch.setattr(embeddings, "embed_query", fake_embed)
+    monkeypatch.setattr(embeddings, "embed_passages", lambda texts: [fake_embed(t) for t in texts])
 
 
 @pytest.fixture(scope="session")
@@ -45,12 +63,17 @@ def test_engine():
 
 
 @pytest.fixture
-def client(test_engine):
+def db(test_engine):
     """Roll back everything a test writes, including service commits."""
     with test_engine.connect() as conn:
         outer = conn.begin()
-        with Session(conn, join_transaction_mode="create_savepoint") as db:
-            app.dependency_overrides[get_db] = lambda: db
-            yield TestClient(app)
-            app.dependency_overrides.clear()
+        with Session(conn, join_transaction_mode="create_savepoint") as session:
+            yield session
         outer.rollback()
+
+
+@pytest.fixture
+def client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    yield TestClient(app)
+    app.dependency_overrides.clear()

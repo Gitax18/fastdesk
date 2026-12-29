@@ -6,12 +6,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import health, tickets
 from app.config import settings
 from app.db.init_db import init_db
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
+from app.rag.ingest import ingest_if_empty
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db(engine)
+    if settings.auto_ingest:
+        with SessionLocal() as db:
+            ingest_if_empty(db)
     yield
 
 

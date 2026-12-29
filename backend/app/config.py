@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     triage_model: str = "jev-latest"
     triage_timeout_seconds: float = 10
 
+    retrieval_min_score: float = 0.62  # below this, matches were off-topic in testing
+    auto_ingest: bool = True
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
