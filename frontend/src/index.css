@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass";
+
+@theme {
+  --font-sans: "Overpass Variable", sans-serif;
+
+  --color-ink: #1b2838;
+  --color-quiet: #526070;
+  --color-line: #c9d1da;
+  --color-ground: #eef1f4;
+
+  /* One colour per destination, used only to mean that destination. */
+  --color-it: #1f5fa8;
+  --color-hr: #86397a;
+  --color-finance: #27704a;
+  --color-facilities: #96560a;
+  --color-person: #b3261e;
+}
