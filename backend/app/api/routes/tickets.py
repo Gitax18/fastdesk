@@ -11,7 +11,7 @@ router = APIRouter(prefix="/tickets", tags=["tickets"])
 
 @router.post("", status_code=201, response_model=TicketDetail)
 def create_ticket(payload: TicketCreate, db: DbSession):
-    return service.create_ticket(db, payload)
+    return service.process_ticket(db, payload)
 
 
 @router.get("", response_model=list[TicketListItem])

@@ -37,3 +37,19 @@ def test_invalid_ticket_is_rejected(client, change):
 
 def test_limit_above_100_is_rejected(client):
     assert client.get("/tickets?limit=101").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "title, description, department, priority, status",
+    [
+        ("VPN error", "I cannot connect to the VPN from home.", "it", "medium", "open"),
+        ("Phishing?", "I clicked a link and typed my password.", "it", "high", "needs_human"),
+        ("Help", "Something is wrong, please help.", "it", "low", "needs_human"),
+    ],
+)
+def test_ticket_is_triaged(client, title, description, department, priority, status):
+    ticket = client.post("/tickets", json={"title": title, "description": description}).json()
+    assert (ticket["department"], ticket["priority"]) == (department, priority)
+    assert ticket["status"] == status
+    assert ticket["triage_source"] == "fallback"
+    assert bool(ticket["response"]) == (status == "needs_human")

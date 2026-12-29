@@ -3,21 +3,66 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Ticket
-from app.schemas.ticket import TicketCreate
+from app.db.models import AgentRun, Ticket
+from app.schemas.ticket import TicketCreate, TicketDetail
+from app.triage.classifier import classify
+from app.triage.rules import decide_route
+
+ESCALATE_MESSAGE = (
+    "This ticket looks sensitive, so it needs a person to review it. "
+    "Please contact your security or HR team directly if it is urgent."
+)
+CLARIFY_MESSAGE = "Could you tell us a bit more about what you need and which team it is for?"
 
 
-def create_ticket(db: Session, payload: TicketCreate) -> Ticket:
+def process_ticket(db: Session, payload: TicketCreate) -> TicketDetail:
     ticket = Ticket(title=payload.title, description=payload.description, status="open")
     db.add(ticket)
+    db.commit()  # keep the ticket even if triage fails
+
+    triage, source = classify(ticket.title, ticket.description)
+    route = decide_route(triage, f"{ticket.title} {ticket.description}")
+
+    ticket.department = triage.department
+    ticket.category = triage.category
+    ticket.confidence = triage.confidence
+    ticket.priority = triage.priority
+    if route == "escalate":
+        ticket.priority = "high"
+        ticket.status = "needs_human"
+        ticket.response = ESCALATE_MESSAGE
+    elif route == "clarify":
+        ticket.status = "needs_human"
+        ticket.response = triage.clarification_question or CLARIFY_MESSAGE
+
+    db.add(
+        AgentRun(
+            ticket_id=ticket.id,
+            department=triage.department,
+            triage_source=source,
+            sources=[],
+            execution_status="ok",
+        )
+    )
     db.commit()
-    db.refresh(ticket)
-    return ticket
+    return to_detail(db, ticket)
 
 
 def list_tickets(db: Session, limit: int = 50) -> Sequence[Ticket]:
     return db.scalars(select(Ticket).order_by(Ticket.id.desc()).limit(limit)).all()
 
 
-def get_ticket(db: Session, ticket_id: int) -> Ticket | None:
-    return db.get(Ticket, ticket_id)
+def get_ticket(db: Session, ticket_id: int) -> TicketDetail | None:
+    ticket = db.get(Ticket, ticket_id)
+    return to_detail(db, ticket) if ticket else None
+
+
+def to_detail(db: Session, ticket: Ticket) -> TicketDetail:
+    """Combine a ticket with the source of its latest triage run."""
+    source = db.scalar(
+        select(AgentRun.triage_source)
+        .where(AgentRun.ticket_id == ticket.id)
+        .order_by(AgentRun.id.desc())
+        .limit(1)
+    )
+    return TicketDetail.model_validate(ticket).model_copy(update={"triage_source": source})
