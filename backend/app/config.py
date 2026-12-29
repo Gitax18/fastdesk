@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,6 +8,11 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/fastdesk"
     cors_origins: str = "http://localhost:5173"
+
+    typesafe_api_key: SecretStr = SecretStr("")
+    typesafe_base_url: str = "https://api.typesafe.ai"
+    triage_model: str = "jev-latest"
+    triage_timeout_seconds: float = 10
 
     @property
     def cors_origin_list(self) -> list[str]:

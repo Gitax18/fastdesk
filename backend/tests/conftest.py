@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -11,6 +12,12 @@ from app.db.session import get_db
 from app.main import app
 
 TEST_DB = "fastdesk_test"
+
+
+@pytest.fixture(autouse=True)
+def no_api_key(monkeypatch):
+    """Never call the real Jev API from tests."""
+    monkeypatch.setattr(settings, "typesafe_api_key", SecretStr(""))
 
 
 @pytest.fixture(scope="session")
