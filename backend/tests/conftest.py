@@ -37,6 +37,7 @@ def test_engine():
         admin.dispose()
 
     engine = create_engine(url.set(database=TEST_DB), connect_args=args)
+    Base.metadata.drop_all(engine)  # clear anything an interrupted run left behind
     init_db(engine)
     yield engine
     Base.metadata.drop_all(engine)
