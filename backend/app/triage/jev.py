@@ -17,6 +17,7 @@ PRIORITIES = {
     "high": "A broad outage, a security concern, or work completely stopped",
 }
 CLARIFY_QUESTION = "Which system, policy or place is this about, and what exactly happens?"
+UNCLEAR_CUTOFF = 0.7  # in testing, clear tickets scored up to 0.60 and vague ones 0.79 or more
 
 
 def choice(instructions: str, criteria: dict[str, str]) -> dict:
@@ -66,7 +67,7 @@ def to_triage(answers: dict) -> TicketTriage:
     category = answers[f"category_{dept}"]["choice"]
     if category not in CATEGORIES[dept]:
         raise ValueError("unexpected category")
-    unclear = answers["unclear"]["noul"] >= 0.5
+    unclear = answers["unclear"]["noul"] >= UNCLEAR_CUTOFF
     dept_p, prio_p = department["probabilities"][dept], priority["probabilities"][prio]
     return TicketTriage(
         department=dept,

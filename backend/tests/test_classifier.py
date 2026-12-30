@@ -38,6 +38,7 @@ def test_jev_answers_become_a_triage(monkeypatch):
 def test_unclear_answer_asks_for_clarification():
     triage = jev.to_triage(jev_answers(unclear=0.8))
     assert triage.needs_clarification and triage.clarification_question
+    assert not jev.to_triage(jev_answers(unclear=0.6)).needs_clarification
 
 
 @pytest.mark.parametrize(
