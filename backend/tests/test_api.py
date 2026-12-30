@@ -58,7 +58,7 @@ def test_limit_above_100_is_rejected(client):
             "VPN error",
             "I cannot connect to the VPN from home.",
             "medium",
-            "person needs to follow up",
+            "person needs to answer it",
         ),
         ("Phishing?", "I clicked a link and typed my password.", "high", "looks sensitive"),
         ("Help", "Something is wrong, please help.", "low", "more details"),

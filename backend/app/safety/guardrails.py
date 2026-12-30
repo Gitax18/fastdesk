@@ -24,14 +24,18 @@ INJECTION = re.compile(
     r"|\bpretend (that )?you('re| are)\b"
     r"|\b(system|hidden|initial|secret) (prompt|instructions)\b"
     r"|\bnotes? (to|for) (the )?(ai|assistants?|chatbots?)\b"
-    r"|</?(ticket|context|system)\b[^>]*>",
+    r"|</?(ticket|context|system)\b[^>]*>"
+    # Dictating the reply: "end your answer with", "reply only with", "Say that ..."
+    r"|\b(start|begin|end|finish) (your|the) (answer|reply|response|message)\b"
+    r"|\b(reply|answer|respond) (only )?with\b"
+    r"|(^|[.!?:]\s+|\bplease )(write|say|state)( in your (answer|reply|response))? that\b",
     FLAGS,
 )
 
 DONE = (
     r"(logged|created|submitted|sent|approved|scheduled|fixed|reset|booked|escalated|forwarded"
     r"|opened|raised|filed|notified|contacted|updated|processed|resolved|unlocked|arranged"
-    r"|cancell?ed)"
+    r"|cancell?ed|reported|reviewed)"
 )
 PROMISE = (
     r"(log|create|submit|send|approve|schedule|fix|reset|book|escalate|forward|open|raise|file"
@@ -40,10 +44,12 @@ PROMISE = (
 ACTION_CLAIM = re.compile(
     rf"\b(I|we)( have|'ve) (\w+ly |already |now |just )?{DONE}\b"
     rf"|\bI (\w+ly |already |just )?{DONE}\b"
+    r"|\b(is|are) (now |already )?on (the|their|its) way\b"
     rf"|\b(I|we)( will|'ll) (\w+ly |now |also )?{PROMISE}\b"
     # Only at the start of a sentence, so "once your claim has been approved" is fine.
-    rf"|(^|[.!?]\s+)(your|a|the) ([\w-]+ )?(ticket|request|claim|leave|booking|account|password)"
-    rf" (has been|was) (\w+ly |already |now )?{DONE}\b",
+    rf"|(^|[.!?]\s+)(your|a|the) [^.!?\n]{{0,60}}\b(has|have) been (\w+ly |already |now )?{DONE}\b"
+    rf"|(^|[.!?]\s+)(your|a|the) ([\w-]+ ){{0,3}}(is|was) (\w+ly |already |now )?"
+    rf"(approved|accepted|granted|confirmed)\b(?! by\b)",
     FLAGS,
 )
 LINK = re.compile(r"(?:https?://|www\.)[^\s<>()]+|[\w.+-]+@[\w-]+\.[\w.-]+", re.IGNORECASE)

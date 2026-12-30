@@ -7,7 +7,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from app.llm import client
-from app.llm.prompts import CANARY, response_messages
+from app.llm.prompts import CANARY, NOT_COVERED, response_messages
 from app.rag import retriever
 from app.rag.retriever import RetrievedChunk
 from app.safety.guardrails import find_problem, strip_injected_lines
@@ -24,6 +24,13 @@ NO_KB_ANSWER = (
 FALLBACK_INTRO = (
     "We couldn't write a full answer, so a person needs to follow up. "
     "Nothing has been done on your behalf."
+)
+NO_ANSWER = re.compile(
+    r"\b(do|does)(n't| not) (\w+ )?(cover|list|mention|address|include|describe|specify|contain)\b"
+    r"|\b((do|does)(n't| not) have|have no|has no) (\w+ )?"
+    r"(information|details|guidance|policy|process)\b"
+    r"|\b(is|are)(n't| not) (\w+ )?(covered|listed|mentioned|included|described)\b",
+    re.IGNORECASE,
 )
 
 
@@ -56,7 +63,7 @@ def run_handler(
     call = cfg.select_tool(text, triage)
     tool_result = execute_tool(call) if call else None
 
-    if not chunks and tool_result is None:
+    if not chunks:
         return HandlerResult(NO_KB_ANSWER, "needs_human", chunks, tool_result)
     try:
         response = generate_response(cfg, title, description, chunks)
@@ -64,6 +71,9 @@ def run_handler(
         logger.warning("Writing the answer failed (%s), using fallback", type(exc).__name__)
         response = fallback_response(chunks)
         return HandlerResult(response, "needs_human", chunks, tool_result)
+
+    if says_not_covered(response):
+        return HandlerResult(NO_KB_ANSWER, "needs_human", [], tool_result)
 
     # The tool result is shown separately. The LLM never sees it: in testing it called it real.
     tool_failed = tool_result is not None and not tool_result.ok
@@ -77,6 +87,12 @@ def clean(chunk: RetrievedChunk) -> RetrievedChunk:
     if content != chunk.content:
         logger.warning("Removed an instruction for AI from %s", chunk.source_file)
     return replace(chunk, content=content)
+
+
+def says_not_covered(response: str) -> bool:
+    """The model should write NOT_COVERED, but it often says so in its own words instead."""
+    first_sentence = re.split(r"[.!?]\s", response.replace("’", "'"), maxsplit=1)[0]
+    return NOT_COVERED in response or NO_ANSWER.search(first_sentence) is not None
 
 
 def generate_response(
@@ -101,9 +117,6 @@ def generate_response(
 
 
 def fallback_response(chunks: list[RetrievedChunk]) -> str:
-    """Show what was found, without the LLM."""
-    parts = [FALLBACK_INTRO]
-    if chunks:
-        guidance = re.sub(r"^#+ ", "", chunks[0].content, flags=re.MULTILINE)
-        parts.append(f"This may help, from {chunks[0].source_file}:\n{guidance}")
-    return "\n\n".join(parts)
+    """Show the best passage, without the LLM."""
+    guidance = re.sub(r"^#+ ", "", chunks[0].content, flags=re.MULTILINE)
+    return f"{FALLBACK_INTRO}\n\nThis may help, from {chunks[0].source_file}:\n{guidance}"

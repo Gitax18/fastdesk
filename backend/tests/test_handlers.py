@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.departments.base import run_handler
+from app.departments.base import NO_KB_ANSWER, run_handler
 from app.departments.registry import DEPARTMENTS
 from app.llm import client
 from app.llm.prompts import response_messages
@@ -90,15 +90,37 @@ def test_instructions_in_documents_never_reach_the_llm_or_the_user(found, llm):
     assert line not in handle("it", *VPN).response
 
 
+def test_a_missing_detail_does_not_stop_the_answer(found, llm):
+    llm.reply = "Reset your password. The guide does not mention how long it takes."
+    assert handle("it", *VPN).status == "resolved"
+
+
 def test_missing_key_uses_the_fallback(found):
     assert handle("it", *VPN).status == "needs_human"
 
 
 def test_nothing_found_needs_a_person_and_skips_the_llm(found, llm):
     found.clear()
-    result = handle("hr", "Question", "Where is the office party?")
-    assert (result.status, result.sources, result.tool_result) == ("needs_human", [], None)
-    assert not llm.prompts
+    result = handle("it", *VPN)
+    assert (result.status, result.response) == ("needs_human", NO_KB_ANSWER)
+    assert result.tool_result.ok and not llm.prompts
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "NOT_COVERED",
+        "I'm sorry, but our policy does not cover pets. Ask your manager.",
+        "We don’t have information on painting offices.",
+        "We don't have a policy listed for that.",
+        "Sabbaticals are not covered in our leave policy. You can take annual leave.",
+    ],
+)
+def test_documents_without_the_answer_need_a_person(found, llm, reply):
+    llm.reply = reply
+    result = handle("it", *VPN)
+    assert (result.status, result.response) == ("needs_human", NO_KB_ANSWER)
+    assert result.sources == []
 
 
 def test_failed_tool_needs_a_person(found, llm):

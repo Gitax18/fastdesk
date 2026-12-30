@@ -18,7 +18,7 @@ PRIORITIES = {
     "high": "A broad outage, a security concern, or work completely stopped",
 }
 CLARIFY_QUESTION = "Which system, policy or place is this about, and what exactly happens?"
-UNCLEAR_CUTOFF = 0.7  # in testing, clear tickets scored up to 0.60 and vague ones 0.79 or more
+UNCLEAR_CUTOFF = 0.8  # in testing, clear tickets scored up to 0.78 and most vague ones 0.86 or more
 
 
 def choice(instructions: str, criteria: dict[str, str]) -> dict:
