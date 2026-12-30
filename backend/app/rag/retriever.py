@@ -49,9 +49,7 @@ def vector_search(
     return [to_result(c, score) for c, score in rows if score >= settings.retrieval_min_score]
 
 
-def keyword_search(
-    db: Session, query: str, department: Department, k: int
-) -> list[RetrievedChunk]:
+def keyword_search(db: Session, query: str, department: Department, k: int) -> list[RetrievedChunk]:
     words = re.findall(r"[a-z]{3,}", query.lower())  # letters only, so safe in a tsquery
     if not words:
         return []
