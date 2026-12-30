@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     triage_model: str = "jev-latest"
     triage_timeout_seconds: float = 10
 
+    xai_api_key: SecretStr = SecretStr("")
+    llm_model: str = ""
+    llm_timeout_seconds: float = 30
+
     retrieval_min_score: float = 0.62  # below this, matches were off-topic in testing
     auto_ingest: bool = True
 

@@ -18,9 +18,10 @@ TEST_DB = "fastdesk_test"
 
 
 @pytest.fixture(autouse=True)
-def no_api_key(monkeypatch):
-    """Never call the real Jev API from tests."""
+def no_api_keys(monkeypatch):
+    """Never call the real Jev or Grok APIs from tests."""
     monkeypatch.setattr(settings, "typesafe_api_key", SecretStr(""))
+    monkeypatch.setattr(settings, "xai_api_key", SecretStr(""))
 
 
 def fake_embed(text: str) -> list[float]:
