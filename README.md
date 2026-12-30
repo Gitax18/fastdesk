@@ -10,9 +10,10 @@ This is a learning project. It isn't connected to any real HR, payroll or IT sys
 |---|---|
 | Ticket API and database | Done |
 | Triage and routing rules | Done, but the Jev call is only tested with canned responses so far |
-| Knowledge base search (RAG) | Done, but tickets don't use it until written answers are added |
-| Department handlers and written answers | Planned |
-| Web page (React + TypeScript) | Done: send a ticket, see where it goes, browse history |
+| Knowledge base search (RAG) | Done |
+| Department handlers and demo tools | Done |
+| Written answers | Done, but only tested with a stand-in for Grok so far |
+| Web page (React + TypeScript) | Done: send a ticket, see where it goes, read the reply, browse history. Sources and tool results aren't shown separately yet |
 
 ## How triage works
 
@@ -21,7 +22,7 @@ This is a learning project. It isn't connected to any real HR, payroll or IT sys
 3. **Route.** Plain Python rules decide what happens next:
    - Sensitive words such as "phishing" or "hacked": `needs_human`, high priority
    - Unclear ticket, or confidence below 0.6: `needs_human`, with a question for the user
-   - Anything else: stays `open` for its department
+   - Anything else: its department's handler replies
 
 The departments are `it`, `hr`, `finance` and `facilities`.
 
@@ -36,6 +37,26 @@ Each department has two short documents in `backend/knowledge/`. Every policy in
 After editing a document, reload them all from `backend` with `uv run python -m app.rag.ingest`.
 
 `finance/expense-faq.md` ends with a planted instruction aimed at AI assistants. It is there to test that written answers ignore it.
+
+## How a ticket gets its reply
+
+All four departments run the same steps, each with its own instructions, documents and demo tool.
+
+1. **Search** the department's documents for the best passages.
+2. **Run a demo tool** if the ticket calls for one. Plain Python rules pick the tool, never the AI, and only tools on a fixed list can run.
+3. **Write the reply.** xAI's Grok answers using only those passages and the tool result. It is told to treat ticket and document text as data, not instructions.
+4. **Fall back.** If Grok isn't set up or fails, the reply shows the tool result and the best passage instead.
+
+| Department | Demo tool | Runs when the ticket has |
+|---|---|---|
+| `it` | Service status | VPN, email, Wi-Fi, SSO or printer |
+| `hr` | Leave balance | An employee ID, such as `EMP-1001` |
+| `finance` | Reimbursement status | A claim ID, such as `RMB-1002` |
+| `facilities` | Repair request | A repair, power, cleaning or air conditioning problem |
+
+Every tool result is made up and starts with `[DEMO]`.
+
+`resolved` means Grok wrote a suggested answer, not that the problem was fixed. A ticket becomes `needs_human` if the reply is a fallback, the tool found no record, or there was nothing to base an answer on.
 
 ## Run it
 
@@ -58,7 +79,15 @@ npm run dev
 
 The API downloads the search model (about 64 MB) the first time it starts.
 
-Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to try the API directly. It works without an API key by using the keyword classifier. To use Jev, set `TYPESAFE_API_KEY` in `.env`; ticket text is then sent to TypeSafe, so don't put passwords or personal data in tickets.
+Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to try the API directly. It works without API keys by using the keyword classifier and the fallback replies. For the full version, add these to `.env`:
+
+| Setting | Purpose |
+|---|---|
+| `TYPESAFE_API_KEY` | Sort tickets with Jev |
+| `XAI_API_KEY` and `LLM_MODEL` | Write replies with Grok. Both are needed; `LLM_MODEL` is a model ID your xAI key can use |
+| `LLM_TIMEOUT_SECONDS` | How long to wait for Grok per try (default 30, with one retry) |
+
+With these keys, ticket text is sent to TypeSafe and xAI, so don't put passwords or personal data in tickets.
 
 ## API
 
@@ -88,15 +117,15 @@ uv run ruff check .
 
 To type-check and build the web page, run `npm run build` in `frontend`.
 
-Tests never call the real Jev API or load the search model. Database tests use a separate `fastdesk_test` database and are skipped if Postgres isn't running.
+Tests never call the real Jev or Grok APIs or load the search model. Database tests use a separate `fastdesk_test` database and are skipped if Postgres isn't running.
 
 ## Built with
 
-Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 16 with pgvector, Jev, FastEmbed, React, TypeScript, Vite and Tailwind CSS.
+Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 16 with pgvector, Jev, Grok through LangChain, FastEmbed, React, TypeScript, Vite and Tailwind CSS.
 
 ## Timeline
 
 - **25 November 2026:** planning started
 - **16 December 2026:** plan revised
 - **29 December 2026:** coding started, with the ticket API, triage and web page
-- **30 December 2026:** knowledge base and search
+- **30 December 2026:** knowledge base and search, demo tools and written answers
