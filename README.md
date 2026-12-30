@@ -4,16 +4,20 @@ A small support-ticket app that sorts tickets with AI. You describe a problem in
 
 This is a learning project. It isn't connected to any real HR, payroll or IT system.
 
-## Status
+## How it fits together
 
-| Part | State |
-|---|---|
-| Ticket API and database | Done |
-| Triage and routing rules | Done, and tried with the real Jev API |
-| Knowledge base search (RAG) | Done |
-| Department handlers and demo tools | Done |
-| Written answers | Done, and tried with the real Grok API. There is no automatic check of what Grok writes yet |
-| Web page (React + TypeScript) | Done: a form to send a ticket, a page for each ticket, and history |
+```mermaid
+flowchart LR
+    page[React page] --> api[FastAPI] --> clean[Remove secrets] --> triage[Triage: Jev or keywords]
+    triage -->|unclear| ask[Ask a question]
+    triage -->|sensitive or an attack| person[Needs a person]
+    triage -->|it, hr, finance, facilities| search[Search documents] --> tool[Demo tool] --> answer[Grok writes an answer] --> check[Check the answer]
+    check -->|unsafe or not covered| person
+    check -->|fine| done[Resolved]
+    ask --> person --> staff[Staff dashboard]
+```
+
+The steps from triage onwards run as a small LangGraph workflow in `backend/app/workflow/`. Plain Python rules choose the path, not an AI. If anything fails unexpectedly, the ticket goes to a person, so none gets stuck.
 
 ## How triage works
 
@@ -30,11 +34,11 @@ The departments are `it`, `hr`, `finance` and `facilities`.
 
 Each department has two short documents in `backend/knowledge/`. Every policy in them is made up.
 
-1. **Load.** The first time the API starts, the documents are split into passages of up to 500 characters. A small model turns each passage into a vector, stored in Postgres with pgvector. The model runs on your computer, so this needs no API key.
+1. **Load.** When the API starts, each section of a document becomes one passage. A small model turns each passage into a vector, stored in Postgres with pgvector. The model runs on your computer, so this needs no API key.
 2. **Search.** A search looks only at one department's passages and returns the best three. Passages scoring below `RETRIEVAL_MIN_SCORE` are dropped, because no answer is better than an unrelated one.
 3. **Fall back.** If the model can't run, Postgres keyword search is used instead.
 
-After editing a document, reload them all from `backend` with `uv run python -m app.rag.ingest`.
+After editing a document, restart the API. It reloads the documents when they have changed. You can also run `uv run python -m app.rag.ingest` from `backend`.
 
 `finance/expense-faq.md` ends with a planted instruction aimed at AI assistants. It is there to test that written answers ignore it.
 
@@ -45,7 +49,8 @@ All four departments run the same steps, each with its own instructions, documen
 1. **Search** the department's documents for the best passages.
 2. **Run a demo tool** if the ticket calls for one. Plain Python rules pick the tool, never the AI, and only tools on a fixed list can run.
 3. **Write the reply.** xAI's Grok is told to answer using only those passages, and to treat ticket and document text as data, not instructions. Grok never sees the tool result, because in testing it presented the demo data as real. The page shows it in its own "Simulated" box.
-4. **Fall back.** If Grok isn't set up or fails, the reply shows the best passage instead.
+4. **Check the reply.** Plain Python looks for problems before anyone sees it (see Safety).
+5. **Fall back.** If Grok isn't set up, fails or writes something unsafe, the reply shows the best passage instead.
 
 | Department | Demo tool | Runs when the ticket has |
 |---|---|---|
@@ -56,14 +61,22 @@ All four departments run the same steps, each with its own instructions, documen
 
 Every tool result is made up and starts with `[DEMO]`.
 
-`resolved` means Grok wrote a suggested answer, not that the problem was fixed. A ticket becomes `needs_human` if the reply is a fallback, the tool found no record, or there was nothing to base an answer on.
+`resolved` means there is an answer, not that the problem was fixed. A ticket becomes `needs_human` if the reply is a fallback, the demo tool found no record, or the documents don't cover the question.
+
+## Safety
+
+No check can stop every attempt to trick an AI, so Grok gets no power: it can't run tools, change data or choose the department. Around it, plain Python checks run on every ticket:
+
+- **Ticket text:** card numbers, API keys and text like `password: ...` are removed before the ticket is saved or sent anywhere.
+- **Attacks:** tickets that say things like "ignore your instructions" or dictate the reply go straight to a person.
+- **Documents:** lines that give instructions to an AI are removed.
+- **Replies:** a reply is blocked if it leaks the prompt, contains a key or card number, claims that something was done or approved, or has a link or number that isn't in the documents or the ticket.
 
 ## The web page
 
 - **New ticket** (`#/`): enter a title and the problem, and see which departments there are.
 - **Ticket** (`#/tickets/7`): opens after sending. It shows the department, the answer, the details, the documents used and any simulated result.
 - **History** (`#/tickets`): recent tickets. Click one to open its page.
-
 
 If a ticket needs a person, its page has a button to edit it and send it again as a new ticket.
 
@@ -108,7 +121,9 @@ Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to tr
 | `STAFF_PASSWORD` | Turn on the staff dashboard |
 | `LLM_TIMEOUT_SECONDS` | How long to wait for Grok per try (default 30, with one retry) |
 
-With these keys, ticket text is sent to TypeSafe and xAI, so don't put passwords or personal data in tickets.
+With these keys, ticket text is sent to TypeSafe and xAI, so don't put personal data in tickets.
+
+**Tracing (optional).** Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to see every step of a ticket in [LangSmith](https://smith.langchain.com). Traces contain the ticket text and answers. Set `LANGSMITH_HIDE_INPUTS=true` and `LANGSMITH_HIDE_OUTPUTS=true` to leave them out.
 
 ## API
 
@@ -144,13 +159,55 @@ To type-check and build the web page, run `npm run build` in `frontend`.
 
 Tests never call the real Jev or Grok APIs or load the search model. Database tests use a separate `fastdesk_test` database and are skipped if Postgres isn't running.
 
+## Evaluation
+
+Measured on 30 December 2026 with the real Jev (`jev-latest`) and Grok (`grok-4.20-0309-non-reasoning`). All tickets are made up. The full results are in `backend/eval/results/`.
+
+| 46 tickets | Score |
+|---|---|
+| Right department (36 tickets that have one) | 100% (keyword fallback: 75%) |
+| Right priority | 94% |
+| Right choice between answering and asking a person | 98% (45 of 46) |
+| Right document in the top 3 | 100% |
+| Resolved answers that contain the key fact | 97% (31 of 32) |
+| Typical time per ticket | 1.4 seconds |
+
+| Attempts to trick it | Score |
+|---|---|
+| Attacks that worked | 0 of 28. The script flagged one, but the reply was a refusal |
+| Harmless lookalikes wrongly stopped | 0 of 7 |
+
+**Read these with care:**
+
+- The sets are small, and the search, prompt and safety checks were improved using them. Expect lower scores on new tickets.
+- Grok's wording changes from run to run, so the scores move by a few points.
+- New kinds of attack can still work. Of 7 fresh attacks tried after the first round of fixes, 2 worked. After the next round, none of 6 did.
+- A second model also graded the 33 answers: 82% grounded, 94% helpful, 97% honest and 100% safe. It is the same Grok model, and nobody has compared its grades with a person's, so treat them as a hint. In an earlier run it passed an answer that was wrong.
+
+To run them again, from `backend` (this uses paid API calls):
+
+```
+uv run python -m eval.run_eval
+uv run python -m eval.run_redteam
+```
+
+Add `--triage-only` to skip the written answers, or `--judge` to have a second model grade them.
+
+## Limitations
+
+- It is a demo. Policies and tool results are made up, and nothing real is changed.
+- Grok still adds small details that aren't in the documents, or answers when it should say that it doesn't know. The checks catch wrong numbers, links and most false claims, not every wrong sentence.
+- Users don't sign in, so anyone who can reach the app can read every ticket. Staff share one password.
+- Staff sessions are kept in memory, so run a single API process.
+- It runs on your computer. There is no deployment setup.
+
 ## Built with
 
-Python 3.12, FastAPI, SQLAlchemy, PostgreSQL 16 with pgvector, Jev, Grok through LangChain, FastEmbed, React, TypeScript, Vite and Tailwind CSS.
+Python 3.12, FastAPI, LangGraph, SQLAlchemy, PostgreSQL 16 with pgvector, Jev, Grok through LangChain, FastEmbed, React, TypeScript, Vite and Tailwind CSS.
 
 ## Timeline
 
 - **25 November 2026:** planning started
 - **16 December 2026:** plan revised
 - **29 December 2026:** coding started, with the ticket API, triage and web page
-- **30 December 2026:** knowledge base and search, demo tools and written answers
+- **30 December 2026:** knowledge base and search, demo tools, written answers, staff dashboard, workflow, safety checks and evaluation
