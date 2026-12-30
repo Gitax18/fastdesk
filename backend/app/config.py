@@ -20,10 +20,11 @@ class Settings(BaseSettings):
     xai_api_key: SecretStr = SecretStr("")
     llm_model: str = "grok-4.20-0309-non-reasoning"
     llm_timeout_seconds: float = 30
+    judge_model: str = ""  # only for evaluation, empty uses llm_model
 
     staff_password: SecretStr = SecretStr("")  # empty keeps the staff dashboard off
 
-    retrieval_min_score: float = 0.62  # below this, matches were off-topic in testing
+    retrieval_min_score: float = 0.60  # lower matches were mostly off-topic in testing
     auto_ingest: bool = True
 
     @property

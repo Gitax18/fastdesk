@@ -9,7 +9,7 @@ from app.api.routes import health, staff, tickets
 from app.config import settings
 from app.db.init_db import init_db
 from app.db.session import SessionLocal, engine
-from app.rag.ingest import ingest_if_empty
+from app.rag.ingest import ingest_if_changed
 from app.services.tickets import release_stuck_tickets
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         release_stuck_tickets(db)
         if settings.auto_ingest:
-            ingest_if_empty(db)
+            ingest_if_changed(db)
     yield
 
 

@@ -6,7 +6,6 @@ dependencies = [
     "fastapi>=0.170.3",
     "fastembed>=0.10.0",
     "httpx>=0.29.0",
-    "langchain-text-splitters>=1.2.0",
     "langchain-xai>=1.4.1",
     "langgraph>=1.3.6",
     "langsmith>=0.18.4",
