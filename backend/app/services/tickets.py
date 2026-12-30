@@ -4,6 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import AgentRun, Ticket
+from app.departments.base import run_handler
+from app.departments.registry import DEPARTMENTS
 from app.schemas.ticket import TicketCreate, TicketDetail
 from app.triage.classifier import classify
 from app.triage.rules import decide_route
@@ -27,6 +29,13 @@ def process_ticket(db: Session, payload: TicketCreate) -> TicketDetail:
     ticket.category = triage.category
     ticket.confidence = triage.confidence
     ticket.priority = triage.priority
+    run = AgentRun(
+        ticket_id=ticket.id,
+        department=triage.department,
+        triage_source=source,
+        sources=[],
+        execution_status="ok",
+    )
     if route == "escalate":
         ticket.priority = "high"
         ticket.status = "needs_human"
@@ -34,16 +43,16 @@ def process_ticket(db: Session, payload: TicketCreate) -> TicketDetail:
     elif route == "clarify":
         ticket.status = "needs_human"
         ticket.response = triage.clarification_question or CLARIFY_MESSAGE
+    else:
+        result = run_handler(db, DEPARTMENTS[route], ticket.title, ticket.description, triage)
+        ticket.status = result.status
+        ticket.response = result.response
+        run.sources = result.sources
+        if result.tool_result:
+            run.tool_name = result.tool_result.tool
+            run.tool_result = result.tool_result.model_dump()
 
-    db.add(
-        AgentRun(
-            ticket_id=ticket.id,
-            department=triage.department,
-            triage_source=source,
-            sources=[],
-            execution_status="ok",
-        )
-    )
+    db.add(run)
     db.commit()
     return to_detail(db, ticket)
 

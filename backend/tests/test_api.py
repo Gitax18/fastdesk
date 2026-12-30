@@ -1,4 +1,10 @@
 import pytest
+from sqlalchemy import select
+
+from app.db.models import AgentRun
+from app.departments import base
+from app.rag import retriever
+from app.rag.retriever import RetrievedChunk
 
 pytestmark = pytest.mark.db
 
@@ -14,7 +20,7 @@ def test_create_and_get_ticket(client):
     assert created.status_code == 201
     ticket = created.json()
     assert ticket["title"] == VPN["title"]
-    assert ticket["status"] == "open"
+    assert ticket["status"] == "needs_human"  # no LLM key in tests, so no written answer
     assert client.get(f"/tickets/{ticket['id']}").json() == ticket
 
 
@@ -40,16 +46,28 @@ def test_limit_above_100_is_rejected(client):
 
 
 @pytest.mark.parametrize(
-    "title, description, department, priority, status",
+    "title, description, priority, response",
     [
-        ("VPN error", "I cannot connect to the VPN from home.", "it", "medium", "open"),
-        ("Phishing?", "I clicked a link and typed my password.", "it", "high", "needs_human"),
-        ("Help", "Something is wrong, please help.", "it", "low", "needs_human"),
+        ("VPN error", "I cannot connect to the VPN from home.", "medium", "[DEMO] The vpn"),
+        ("Phishing?", "I clicked a link and typed my password.", "high", "looks sensitive"),
+        ("Help", "Something is wrong, please help.", "low", "more details"),
     ],
 )
-def test_ticket_is_triaged(client, title, description, department, priority, status):
+def test_ticket_is_triaged(client, title, description, priority, response):
     ticket = client.post("/tickets", json={"title": title, "description": description}).json()
-    assert (ticket["department"], ticket["priority"]) == (department, priority)
-    assert ticket["status"] == status
+    assert (ticket["department"], ticket["priority"]) == ("it", priority)
+    assert ticket["status"] == "needs_human"
     assert ticket["triage_source"] == "fallback"
-    assert bool(ticket["response"]) == (status == "needs_human")
+    assert response in ticket["response"]
+
+
+def test_written_answer_and_its_run_are_saved(client, db, monkeypatch):
+    chunk = RetrievedChunk("vpn-guide.md", 0, "Reset your password.", 0.8)
+    monkeypatch.setattr(retriever, "retrieve", lambda *_: [chunk])
+    monkeypatch.setattr(base, "generate_response", lambda *_: "Try this.")
+    ticket = client.post("/tickets", json=VPN).json()
+    assert (ticket["status"], ticket["response"]) == ("resolved", "Try this.")
+
+    run = db.scalars(select(AgentRun).where(AgentRun.ticket_id == ticket["id"])).one()
+    assert (run.tool_name, run.sources) == ("check_demo_service_status", ["vpn-guide.md"])
+    assert run.tool_result["simulated"] is True

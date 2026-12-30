@@ -7,7 +7,7 @@ export const DESTINATIONS: Record<Destination, { name: string; handles: string; 
   hr: { name: "Human Resources", handles: "Leave, payslips, benefits", color: "bg-hr" },
   finance: { name: "Finance", handles: "Expenses, invoices, salary", color: "bg-finance" },
   facilities: { name: "Facilities", handles: "Rooms, power, repairs", color: "bg-facilities" },
-  person: { name: "A person", handles: "Sensitive or unclear tickets", color: "bg-person" },
+  person: { name: "A person", handles: "Anything FastDesk can't answer", color: "bg-person" },
 };
 
 /** Lists where tickets go and lights up the chosen destination. */

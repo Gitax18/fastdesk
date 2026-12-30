@@ -20,7 +20,7 @@ export function TicketResult({ ticket }: { ticket: TicketDetail }) {
   const { department, category, priority, confidence, triage_source: source } = ticket;
   return (
     <div className="space-y-5">
-      {ticket.response && <p className="text-lg">{ticket.response}</p>}
+      {ticket.response && <p className="text-lg whitespace-pre-wrap">{ticket.response}</p>}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
         <Fact label="Status">
           <StatusBadge status={ticket.status} />
