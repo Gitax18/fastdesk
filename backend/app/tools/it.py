@@ -12,6 +12,8 @@ DEMO_STATUS = {
     "printer": "operational",
 }
 
+NAMES = {"vpn": "VPN", "wifi": "Wi-Fi", "sso": "SSO"}
+
 
 class ServiceStatusArgs(BaseModel):
     service: Literal["vpn", "email", "wifi", "sso", "printer"]
@@ -19,9 +21,10 @@ class ServiceStatusArgs(BaseModel):
 
 def check_demo_service_status(args: ServiceStatusArgs) -> ToolResult:
     status = DEMO_STATUS[args.service]
+    name = NAMES.get(args.service, args.service)
     return ToolResult(
         tool="check_demo_service_status",
         ok=True,
-        message=f"[DEMO] The {args.service} service is {status}. This is not a real check.",
+        message=f"[DEMO] The {name} service is {status}. This is not a real check.",
         data={"service": args.service, "status": status},
     )

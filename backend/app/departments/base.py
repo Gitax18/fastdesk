@@ -61,12 +61,10 @@ def run_handler(
         response = generate_response(cfg, title, description, chunks)
     except Exception as exc:  # noqa: BLE001 - a failed answer must never fail the ticket
         logger.warning("Writing the answer failed (%s), using fallback", type(exc).__name__)
-        response = fallback_response(chunks, tool_result)
+        response = fallback_response(chunks)
         return HandlerResult(response, "needs_human", chunks, tool_result)
 
-    # The LLM never sees the demo data. In testing it presented it as real.
-    if tool_result:
-        response += f"\n\n{tool_result.message}"
+    # The tool result is shown separately. The LLM never sees it: in testing it called it real.
     tool_failed = tool_result is not None and not tool_result.ok
     status = "needs_human" if tool_failed else "resolved"
     return HandlerResult(response, status, chunks, tool_result)
@@ -88,11 +86,9 @@ def generate_response(
     return reply.content.strip()
 
 
-def fallback_response(chunks: list[RetrievedChunk], tool_result: ToolResult | None) -> str:
+def fallback_response(chunks: list[RetrievedChunk]) -> str:
     """Show what was found, without the LLM."""
     parts = [FALLBACK_INTRO]
-    if tool_result:
-        parts.append(tool_result.message)
     if chunks:
         guidance = re.sub(r"^#+ ", "", chunks[0].content, flags=re.MULTILINE)
         parts.append(f"This may help, from {chunks[0].source_file}:\n{guidance}")

@@ -54,7 +54,7 @@ def test_answer_has_sources_and_a_simulated_tool_result(found, llm):
     found.append(CHUNK)
     result = handle("it", *VPN)
     assert result.status == "resolved"
-    assert result.response == f"{llm.reply}\n\n{result.tool_result.message}"
+    assert result.response == llm.reply
     assert result.sources == ["vpn-guide.md"]
     assert result.tool_result.simulated
     prompt = llm.prompts[0][1][1]
@@ -68,7 +68,7 @@ def test_failed_answer_uses_the_fallback(found, llm, reply):
     result = handle("it", *VPN)
     assert result.status == "needs_human"
     assert "Nothing has been done" in result.response
-    assert "[DEMO]" in result.response
+    assert result.tool_result.simulated and "[DEMO]" not in result.response
     assert "vpn-guide.md:\nFix it\n\nReset your password.\n\nStill stuck?" in result.response
 
 
@@ -86,7 +86,7 @@ def test_nothing_found_needs_a_person_and_skips_the_llm(found, llm):
 def test_failed_tool_needs_a_person(found, llm):
     result = handle("finance", "Claim", "Where is RMB-9999?")
     assert result.status == "needs_human"
-    assert result.response.startswith(llm.reply) and "No demo record" in result.response
+    assert not result.tool_result.ok
 
 
 @pytest.mark.parametrize(
