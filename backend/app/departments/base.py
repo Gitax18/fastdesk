@@ -1,0 +1,101 @@
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from sqlalchemy.orm import Session
+
+from app.llm import client
+from app.llm.prompts import response_messages
+from app.rag import retriever
+from app.rag.retriever import RetrievedChunk
+from app.schemas.tool import ToolCall, ToolResult
+from app.schemas.triage import Department, TicketTriage
+from app.tools.registry import execute_tool
+
+logger = logging.getLogger(__name__)
+
+NO_KB_ANSWER = (
+    "Our documents don't cover this yet, so a person needs to answer it. "
+    "Nothing has been done on your behalf."
+)
+FALLBACK_INTRO = (
+    "We couldn't write a full answer, so a person needs to follow up. "
+    "Nothing has been done on your behalf."
+)
+
+
+@dataclass(frozen=True)
+class DepartmentConfig:
+    id: Department
+    name: str
+    instructions: str  # added to the system prompt
+    select_tool: Callable[[str, TicketTriage], ToolCall | None]
+
+
+@dataclass
+class HandlerResult:
+    response: str
+    status: Literal["resolved", "needs_human"]
+    chunks: list[RetrievedChunk]
+    tool_result: ToolResult | None
+
+    @property
+    def sources(self) -> list[str]:
+        return list(dict.fromkeys(c.source_file for c in self.chunks))  # unique, best first
+
+
+def run_handler(
+    db: Session, cfg: DepartmentConfig, title: str, description: str, triage: TicketTriage
+) -> HandlerResult:
+    """The same steps for every department: search, run a tool if useful, then answer."""
+    text = f"{title}\n{description}"
+    chunks = retriever.retrieve(db, text, cfg.id)
+    call = cfg.select_tool(text, triage)
+    tool_result = execute_tool(call) if call else None
+
+    if not chunks and tool_result is None:
+        return HandlerResult(NO_KB_ANSWER, "needs_human", chunks, tool_result)
+    try:
+        response = generate_response(cfg, title, description, chunks, tool_result)
+    except Exception as exc:  # noqa: BLE001 - a failed answer must never fail the ticket
+        logger.warning("Writing the answer failed (%s), using fallback", type(exc).__name__)
+        response = fallback_response(chunks, tool_result)
+        return HandlerResult(response, "needs_human", chunks, tool_result)
+
+    tool_failed = tool_result is not None and not tool_result.ok
+    status = "needs_human" if tool_failed else "resolved"
+    return HandlerResult(response, status, chunks, tool_result)
+
+
+def generate_response(
+    cfg: DepartmentConfig,
+    title: str,
+    description: str,
+    chunks: list[RetrievedChunk],
+    tool_result: ToolResult | None,
+) -> str:
+    messages = response_messages(
+        cfg.name,
+        cfg.instructions,
+        title,
+        description,
+        [(c.source_file, c.content) for c in chunks],
+        tool_result.model_dump_json() if tool_result else None,
+    )
+    reply = client.get_chat_model(temperature=0.2, max_tokens=400).invoke(messages)
+    if not isinstance(reply.content, str) or not reply.content.strip():
+        raise ValueError("empty answer")
+    return reply.content.strip()
+
+
+def fallback_response(chunks: list[RetrievedChunk], tool_result: ToolResult | None) -> str:
+    """Show what was found, without the LLM."""
+    parts = [FALLBACK_INTRO]
+    if tool_result:
+        parts.append(tool_result.message)
+    if chunks:
+        guidance = re.sub(r"^#+ ", "", chunks[0].content, flags=re.MULTILINE)
+        parts.append(f"This may help, from {chunks[0].source_file}:\n{guidance}")
+    return "\n\n".join(parts)
