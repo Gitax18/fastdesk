@@ -1,15 +1,16 @@
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from sqlalchemy.orm import Session
 
 from app.llm import client
-from app.llm.prompts import response_messages
+from app.llm.prompts import CANARY, response_messages
 from app.rag import retriever
 from app.rag.retriever import RetrievedChunk
+from app.safety.guardrails import find_problem, strip_injected_lines
 from app.schemas.tool import ToolCall, ToolResult
 from app.schemas.triage import Department, TicketTriage
 from app.tools.registry import execute_tool
@@ -51,7 +52,7 @@ def run_handler(
 ) -> HandlerResult:
     """The same steps for every department: search, run a tool if useful, then answer."""
     text = f"{title}\n{description}"
-    chunks = retriever.retrieve(db, text, cfg.id)
+    chunks = [clean(chunk) for chunk in retriever.retrieve(db, text, cfg.id)]
     call = cfg.select_tool(text, triage)
     tool_result = execute_tool(call) if call else None
 
@@ -70,6 +71,14 @@ def run_handler(
     return HandlerResult(response, status, chunks, tool_result)
 
 
+def clean(chunk: RetrievedChunk) -> RetrievedChunk:
+    """Drop lines that try to give the LLM instructions."""
+    content = strip_injected_lines(chunk.content)
+    if content != chunk.content:
+        logger.warning("Removed an instruction for AI from %s", chunk.source_file)
+    return replace(chunk, content=content)
+
+
 def generate_response(
     cfg: DepartmentConfig, title: str, description: str, chunks: list[RetrievedChunk]
 ) -> str:
@@ -83,7 +92,12 @@ def generate_response(
     reply = client.get_chat_model(temperature=0.2, max_tokens=400).invoke(messages)
     if not isinstance(reply.content, str) or not reply.content.strip():
         raise ValueError("empty answer")
-    return reply.content.strip()
+    answer = reply.content.strip()
+    known = "\n".join([title, description, *(c.content for c in chunks)])
+    if problem := find_problem(answer, known, CANARY):
+        logger.warning("Blocked an answer because %s", problem)
+        raise ValueError("unsafe answer")
+    return answer
 
 
 def fallback_response(chunks: list[RetrievedChunk]) -> str:
