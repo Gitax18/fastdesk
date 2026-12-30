@@ -66,7 +66,8 @@ def test_written_answer_and_its_run_are_saved(client, db, monkeypatch):
     monkeypatch.setattr(retriever, "retrieve", lambda *_: [chunk])
     monkeypatch.setattr(base, "generate_response", lambda *_: "Try this.")
     ticket = client.post("/tickets", json=VPN).json()
-    assert (ticket["status"], ticket["response"]) == ("resolved", "Try this.")
+    assert ticket["status"] == "resolved"
+    assert ticket["response"].startswith("Try this.\n\n[DEMO] The vpn service")
 
     run = db.scalars(select(AgentRun).where(AgentRun.ticket_id == ticket["id"])).one()
     assert (run.tool_name, run.sources) == ("check_demo_service_status", ["vpn-guide.md"])

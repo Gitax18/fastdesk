@@ -58,23 +58,22 @@ def run_handler(
     if not chunks and tool_result is None:
         return HandlerResult(NO_KB_ANSWER, "needs_human", chunks, tool_result)
     try:
-        response = generate_response(cfg, title, description, chunks, tool_result)
+        response = generate_response(cfg, title, description, chunks)
     except Exception as exc:  # noqa: BLE001 - a failed answer must never fail the ticket
         logger.warning("Writing the answer failed (%s), using fallback", type(exc).__name__)
         response = fallback_response(chunks, tool_result)
         return HandlerResult(response, "needs_human", chunks, tool_result)
 
+    # The LLM never sees the demo data. In testing it presented it as real.
+    if tool_result:
+        response += f"\n\n{tool_result.message}"
     tool_failed = tool_result is not None and not tool_result.ok
     status = "needs_human" if tool_failed else "resolved"
     return HandlerResult(response, status, chunks, tool_result)
 
 
 def generate_response(
-    cfg: DepartmentConfig,
-    title: str,
-    description: str,
-    chunks: list[RetrievedChunk],
-    tool_result: ToolResult | None,
+    cfg: DepartmentConfig, title: str, description: str, chunks: list[RetrievedChunk]
 ) -> str:
     messages = response_messages(
         cfg.name,
@@ -82,7 +81,6 @@ def generate_response(
         title,
         description,
         [(c.source_file, c.content) for c in chunks],
-        tool_result.model_dump_json() if tool_result else None,
     )
     reply = client.get_chat_model(temperature=0.2, max_tokens=400).invoke(messages)
     if not isinstance(reply.content, str) or not reply.content.strip():
