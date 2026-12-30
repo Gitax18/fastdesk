@@ -84,7 +84,8 @@ Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to tr
 | Setting | Purpose |
 |---|---|
 | `TYPESAFE_API_KEY` | Sort tickets with Jev |
-| `XAI_API_KEY` and `LLM_MODEL` | Write replies with Grok. Both are needed; `LLM_MODEL` is a model ID your xAI key can use |
+| `XAI_API_KEY` | Write replies with Grok |
+| `LLM_MODEL` | Which Grok model to use (default `grok-4.20-0309-non-reasoning`, one of the cheapest in December 2026) |
 | `LLM_TIMEOUT_SECONDS` | How long to wait for Grok per try (default 30, with one retry) |
 
 With these keys, ticket text is sent to TypeSafe and xAI, so don't put passwords or personal data in tickets.
