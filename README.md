@@ -13,7 +13,7 @@ This is a learning project. It isn't connected to any real HR, payroll or IT sys
 | Knowledge base search (RAG) | Done |
 | Department handlers and demo tools | Done |
 | Written answers | Done, and tried with the real Grok API. There is no automatic check of what Grok writes yet |
-| Web page (React + TypeScript) | Done: send a ticket, see where it goes, read the reply, browse history. Sources and tool results aren't shown separately yet |
+| Web page (React + TypeScript) | Done: a form to send a ticket, a page for each ticket, and history |
 
 ## How triage works
 
@@ -44,8 +44,8 @@ All four departments run the same steps, each with its own instructions, documen
 
 1. **Search** the department's documents for the best passages.
 2. **Run a demo tool** if the ticket calls for one. Plain Python rules pick the tool, never the AI, and only tools on a fixed list can run.
-3. **Write the reply.** xAI's Grok is told to answer using only those passages, and to treat ticket and document text as data, not instructions. The code adds the tool result below the answer. Grok never sees it, because in testing it presented the demo data as real.
-4. **Fall back.** If Grok isn't set up or fails, the reply shows the best passage and the tool result instead.
+3. **Write the reply.** xAI's Grok is told to answer using only those passages, and to treat ticket and document text as data, not instructions. Grok never sees the tool result, because in testing it presented the demo data as real. The page shows it in its own "Simulated" box.
+4. **Fall back.** If Grok isn't set up or fails, the reply shows the best passage instead.
 
 | Department | Demo tool | Runs when the ticket has |
 |---|---|---|
@@ -57,6 +57,25 @@ All four departments run the same steps, each with its own instructions, documen
 Every tool result is made up and starts with `[DEMO]`.
 
 `resolved` means Grok wrote a suggested answer, not that the problem was fixed. A ticket becomes `needs_human` if the reply is a fallback, the tool found no record, or there was nothing to base an answer on.
+
+## The web page
+
+- **New ticket** (`#/`): enter a title and the problem, and see which departments there are.
+- **Ticket** (`#/tickets/7`): opens after sending. It shows the department, the answer, the details, the documents used and any simulated result.
+- **History** (`#/tickets`): recent tickets. Click one to open its page.
+
+
+If a ticket needs a person, its page has a button to edit it and send it again as a new ticket.
+
+## Staff dashboard
+
+The people who answer tickets have their own site at http://localhost:5173/staff. The main site doesn't link to it. Staff sign in with one shared password, see the tickets waiting for a person (most urgent first) and write a reply. Replying marks the ticket as resolved, and the reply appears on that ticket's page.
+
+- Set `STAFF_PASSWORD` in `.env` and restart the API. Without it, the dashboard stays off.
+- The API checks the session on every staff request. A session lasts up to 8 hours, and restarting the API signs everyone out.
+- After five wrong passwords in a minute, sign-in is blocked for everyone until a minute has passed.
+
+**Only the dashboard is protected.** History and the ticket pages are open to anyone who can reach the app, so add sign-in for users before putting real tickets in it.
 
 ## Run it
 
@@ -86,6 +105,7 @@ Open http://localhost:5173 to send a ticket, or http://localhost:8000/docs to tr
 | `TYPESAFE_API_KEY` | Sort tickets with Jev |
 | `XAI_API_KEY` | Write replies with Grok |
 | `LLM_MODEL` | Which Grok model to use (default `grok-4.20-0309-non-reasoning`, one of the cheapest in December 2026) |
+| `STAFF_PASSWORD` | Turn on the staff dashboard |
 | `LLM_TIMEOUT_SECONDS` | How long to wait for Grok per try (default 30, with one retry) |
 
 With these keys, ticket text is sent to TypeSafe and xAI, so don't put passwords or personal data in tickets.
@@ -97,6 +117,10 @@ With these keys, ticket text is sent to TypeSafe and xAI, so don't put passwords
 | `POST` | `/tickets` | Create and triage a ticket |
 | `GET` | `/tickets?limit=50` | List tickets, newest first (up to 100) |
 | `GET` | `/tickets/{id}` | Get one ticket |
+| `POST` | `/staff/login` | Get a staff session with the password |
+| `POST` | `/staff/logout` | End the session |
+| `GET` | `/staff/tickets` | Staff only: the queue, with `status` and `department` filters |
+| `POST` | `/staff/tickets/{id}/reply` | Staff only: reply and resolve |
 | `GET` | `/health` | Check the API and database |
 
 Example body for `POST /tickets`:
