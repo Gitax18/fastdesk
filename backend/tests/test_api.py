@@ -48,7 +48,12 @@ def test_limit_above_100_is_rejected(client):
 @pytest.mark.parametrize(
     "title, description, priority, response",
     [
-        ("VPN error", "I cannot connect to the VPN from home.", "medium", "[DEMO] The vpn"),
+        (
+            "VPN error",
+            "I cannot connect to the VPN from home.",
+            "medium",
+            "person needs to follow up",
+        ),
         ("Phishing?", "I clicked a link and typed my password.", "high", "looks sensitive"),
         ("Help", "Something is wrong, please help.", "low", "more details"),
     ],
@@ -66,8 +71,10 @@ def test_written_answer_and_its_run_are_saved(client, db, monkeypatch):
     monkeypatch.setattr(retriever, "retrieve", lambda *_: [chunk])
     monkeypatch.setattr(base, "generate_response", lambda *_: "Try this.")
     ticket = client.post("/tickets", json=VPN).json()
-    assert ticket["status"] == "resolved"
-    assert ticket["response"].startswith("Try this.\n\n[DEMO] The vpn service")
+    assert (ticket["status"], ticket["response"]) == ("resolved", "Try this.")
+    assert ticket["sources"] == ["vpn-guide.md"]
+    assert ticket["tool_result"]["message"].startswith("[DEMO] The VPN service")
+    assert client.get(f"/tickets/{ticket['id']}").json() == ticket
 
     run = db.scalars(select(AgentRun).where(AgentRun.ticket_id == ticket["id"])).one()
     assert (run.tool_name, run.sources) == ("check_demo_service_status", ["vpn-guide.md"])

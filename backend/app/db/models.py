@@ -22,6 +22,7 @@ class Ticket(Base):
     confidence: Mapped[float | None]
     status: Mapped[str] = mapped_column(default="open")
     response: Mapped[str | None] = mapped_column(Text)
+    staff_reply: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

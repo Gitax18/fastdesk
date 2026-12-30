@@ -22,6 +22,7 @@ def no_api_keys(monkeypatch):
     """Never call the real Jev or Grok APIs from tests."""
     monkeypatch.setattr(settings, "typesafe_api_key", SecretStr(""))
     monkeypatch.setattr(settings, "xai_api_key", SecretStr(""))
+    monkeypatch.setattr(settings, "staff_password", SecretStr(""))
 
 
 def fake_embed(text: str) -> list[float]:

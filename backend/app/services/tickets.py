@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.db.models import AgentRun, Ticket
 from app.departments.base import run_handler
 from app.departments.registry import DEPARTMENTS
 from app.schemas.ticket import TicketCreate, TicketDetail
+from app.schemas.tool import ToolResult
 from app.triage.classifier import classify
 from app.triage.rules import decide_route
 
@@ -66,12 +67,41 @@ def get_ticket(db: Session, ticket_id: int) -> TicketDetail | None:
     return to_detail(db, ticket) if ticket else None
 
 
+def staff_queue(
+    db: Session, status: str | None, department: str | None, limit: int = 100
+) -> Sequence[Ticket]:
+    """Most urgent first, then whoever has waited longest."""
+    urgency = case({"high": 0, "medium": 1, "low": 2}, value=Ticket.priority, else_=3)
+    query = select(Ticket).order_by(urgency, Ticket.id).limit(limit)
+    if status:
+        query = query.where(Ticket.status == status)
+    if department:
+        query = query.where(Ticket.department == department)
+    return db.scalars(query).all()
+
+
+def reply_to_ticket(db: Session, ticket_id: int, reply: str) -> TicketDetail | None:
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None:
+        return None
+    ticket.staff_reply = reply
+    ticket.status = "resolved"
+    db.commit()
+    return to_detail(db, ticket)
+
+
 def to_detail(db: Session, ticket: Ticket) -> TicketDetail:
-    """Combine a ticket with the source of its latest triage run."""
-    source = db.scalar(
-        select(AgentRun.triage_source)
+    """Combine a ticket with the details of its latest run."""
+    detail = TicketDetail.model_validate(ticket)
+    run = db.scalar(
+        select(AgentRun)
         .where(AgentRun.ticket_id == ticket.id)
         .order_by(AgentRun.id.desc())
         .limit(1)
     )
-    return TicketDetail.model_validate(ticket).model_copy(update={"triage_source": source})
+    if run is None:
+        return detail
+    tool = ToolResult.model_validate(run.tool_result) if run.tool_result else None
+    return detail.model_copy(
+        update={"triage_source": run.triage_source, "sources": run.sources, "tool_result": tool}
+    )
