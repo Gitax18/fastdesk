@@ -10,7 +10,7 @@ const STATUSES: Record<Status, { label: string; style: string }> = {
 export function StatusBadge({ status }: { status: Status }) {
   const { label, style } = STATUSES[status];
   return (
-    <span className={`rounded px-2 py-0.5 text-sm font-semibold whitespace-nowrap ${style}`}>
+    <span className={`rounded px-2 py-1 text-sm font-medium whitespace-nowrap ${style}`}>
       {label}
     </span>
   );

@@ -8,6 +8,12 @@ export interface TicketCreate {
   description: string;
 }
 
+export interface ToolResult {
+  tool: string;
+  ok: boolean;
+  message: string;
+}
+
 export interface TicketListItem {
   id: number;
   title: string;
@@ -22,6 +28,9 @@ export interface TicketDetail extends TicketListItem {
   category: string | null;
   confidence: number | null;
   response: string | null;
+  staff_reply: string | null;
   triage_source: "jev" | "fallback" | null;
+  sources: string[];
+  tool_result: ToolResult | null;
   updated_at: string;
 }
