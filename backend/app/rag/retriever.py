@@ -2,6 +2,7 @@ import logging
 import re
 from dataclasses import dataclass
 
+from langsmith import traceable
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,10 @@ class RetrievedChunk:
     score: float
 
 
+@traceable(
+    run_type="retriever",
+    process_inputs=lambda inputs: {k: v for k, v in inputs.items() if k != "db"},
+)
 def retrieve(db: Session, query: str, department: Department, k: int = 3) -> list[RetrievedChunk]:
     """Find the best chunks, searching only the given department's documents."""
     try:

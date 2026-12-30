@@ -1,5 +1,6 @@
 import logging
 
+from langsmith import traceable
 from pydantic import ValidationError
 
 from app.schemas.tool import ToolCall, ToolResult
@@ -22,6 +23,7 @@ TOOLS = {
 }
 
 
+@traceable(run_type="tool")
 def execute_tool(call: ToolCall) -> ToolResult:
     def failed(message: str) -> ToolResult:
         return ToolResult(tool=call.name, ok=False, message=f"[DEMO] {message}")

@@ -24,6 +24,12 @@ def test_create_and_get_ticket(client):
     assert client.get(f"/tickets/{ticket['id']}").json() == ticket
 
 
+def test_secrets_are_removed_before_saving(client):
+    text = "I can't log in. My password: hunter22"
+    ticket = client.post("/tickets", json={"title": "Login", "description": text}).json()
+    assert ticket["description"] == "I can't log in. My password: [removed]"
+
+
 def test_list_is_newest_first_and_limited(client):
     ids = [client.post("/tickets", json=VPN).json()["id"] for _ in range(3)]
     assert [t["id"] for t in client.get("/tickets").json()] == ids[::-1]

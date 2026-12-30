@@ -1,6 +1,7 @@
 """Triage with Jev, TypeSafe's decision model. API: https://docs.typesafe.ai/api/system-one"""
 
 import httpx
+from langsmith import traceable
 
 from app.config import settings
 from app.schemas.triage import CATEGORIES, TicketTriage
@@ -41,6 +42,7 @@ def build_questions() -> dict:
     return questions
 
 
+@traceable(run_type="llm")
 def decide(title: str, description: str) -> dict:
     """Make one request to Jev and return its answers."""
     key = settings.typesafe_api_key.get_secret_value()

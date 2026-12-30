@@ -1,4 +1,5 @@
 import hashlib
+import os
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,6 +7,8 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+
+os.environ["LANGSMITH_TRACING"] = "false"  # never send traces from tests
 
 from app.config import settings
 from app.db.init_db import init_db

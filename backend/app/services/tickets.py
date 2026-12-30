@@ -1,61 +1,71 @@
+import logging
 from collections.abc import Sequence
 
-from sqlalchemy import case, select
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import AgentRun, Ticket
-from app.departments.base import run_handler
-from app.departments.registry import DEPARTMENTS
+from app.safety.guardrails import redact
 from app.schemas.ticket import TicketCreate, TicketDetail
 from app.schemas.tool import ToolResult
-from app.triage.classifier import classify
-from app.triage.rules import decide_route
+from app.workflow.graph import run_ticket
+from app.workflow.state import TicketState
 
-ESCALATE_MESSAGE = (
-    "This ticket looks sensitive, so it needs a person to review it. "
-    "Please contact your security or HR team directly if it is urgent."
+logger = logging.getLogger(__name__)
+
+ERROR_MESSAGE = (
+    "Something went wrong while we handled this ticket, so a person needs to look at it. "
+    "Your ticket is saved."
 )
-CLARIFY_MESSAGE = "Could you tell us a bit more about what you need and which team it is for?"
 
 
 def process_ticket(db: Session, payload: TicketCreate) -> TicketDetail:
-    ticket = Ticket(title=payload.title, description=payload.description, status="open")
+    ticket = Ticket(
+        title=redact(payload.title), description=redact(payload.description), status="in_progress"
+    )
     db.add(ticket)
-    db.commit()  # keep the ticket even if triage fails
+    db.commit()  # keep the ticket whatever happens next
+    try:
+        save_result(db, ticket, run_ticket(db, ticket.title, ticket.description))
+    except Exception as exc:  # noqa: BLE001 - a ticket must never stay stuck in progress
+        logger.error("Ticket %s failed (%s)", ticket.id, type(exc).__name__)
+        db.rollback()
+        ticket.status, ticket.response = "needs_human", ERROR_MESSAGE
+        db.add(AgentRun(ticket_id=ticket.id, triage_source="none", execution_status="error"))
+        db.commit()
+    return to_detail(db, ticket)
 
-    triage, source = classify(ticket.title, ticket.description)
-    route = decide_route(triage, f"{ticket.title} {ticket.description}")
 
+def save_result(db: Session, ticket: Ticket, result: TicketState) -> None:
+    triage, tool = result["triage"], result.get("tool_result")
     ticket.department = triage.department
     ticket.category = triage.category
     ticket.confidence = triage.confidence
     ticket.priority = triage.priority
+    ticket.status = result["status"]
+    ticket.response = result["response"]
     run = AgentRun(
         ticket_id=ticket.id,
         department=triage.department,
-        triage_source=source,
-        sources=[],
+        triage_source=result["triage_source"],
+        tool_name=tool.tool if tool else None,
+        tool_result=tool.model_dump() if tool else None,
+        sources=result.get("sources", []),
         execution_status="ok",
     )
-    if route == "escalate":
-        ticket.priority = "high"
-        ticket.status = "needs_human"
-        ticket.response = ESCALATE_MESSAGE
-    elif route == "clarify":
-        ticket.status = "needs_human"
-        ticket.response = triage.clarification_question or CLARIFY_MESSAGE
-    else:
-        result = run_handler(db, DEPARTMENTS[route], ticket.title, ticket.description, triage)
-        ticket.status = result.status
-        ticket.response = result.response
-        run.sources = result.sources
-        if result.tool_result:
-            run.tool_name = result.tool_result.tool
-            run.tool_result = result.tool_result.model_dump()
-
     db.add(run)
     db.commit()
-    return to_detail(db, ticket)
+    logger.info(
+        "Ticket %s: department=%s triage=%s tool=%s status=%s",
+        ticket.id, run.department, run.triage_source, run.tool_name, ticket.status,
+    )  # fmt: skip
+
+
+def release_stuck_tickets(db: Session) -> None:
+    """Give tickets that a crash or restart interrupted to a person."""
+    stuck = update(Ticket).where(Ticket.status.in_(["open", "in_progress"]))
+    db.execute(stuck.values(status="needs_human", response=ERROR_MESSAGE))
+    db.commit()
 
 
 def list_tickets(db: Session, limit: int = 50) -> Sequence[Ticket]:
@@ -99,7 +109,7 @@ def to_detail(db: Session, ticket: Ticket) -> TicketDetail:
         .order_by(AgentRun.id.desc())
         .limit(1)
     )
-    if run is None:
+    if run is None or run.execution_status == "error":
         return detail
     tool = ToolResult.model_validate(run.tool_result) if run.tool_result else None
     return detail.model_copy(
