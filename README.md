@@ -9,10 +9,10 @@ This is a learning project. It isn't connected to any real HR, payroll or IT sys
 | Part | State |
 |---|---|
 | Ticket API and database | Done |
-| Triage and routing rules | Done, but the Jev call is only tested with canned responses so far |
+| Triage and routing rules | Done, and tried with the real Jev API |
 | Knowledge base search (RAG) | Done |
 | Department handlers and demo tools | Done |
-| Written answers | Done, but only tested with a stand-in for Grok so far |
+| Written answers | Done, and tried with the real Grok API. There is no automatic check of what Grok writes yet |
 | Web page (React + TypeScript) | Done: send a ticket, see where it goes, read the reply, browse history. Sources and tool results aren't shown separately yet |
 
 ## How triage works
@@ -44,8 +44,8 @@ All four departments run the same steps, each with its own instructions, documen
 
 1. **Search** the department's documents for the best passages.
 2. **Run a demo tool** if the ticket calls for one. Plain Python rules pick the tool, never the AI, and only tools on a fixed list can run.
-3. **Write the reply.** xAI's Grok answers using only those passages and the tool result. It is told to treat ticket and document text as data, not instructions.
-4. **Fall back.** If Grok isn't set up or fails, the reply shows the tool result and the best passage instead.
+3. **Write the reply.** xAI's Grok is told to answer using only those passages, and to treat ticket and document text as data, not instructions. The code adds the tool result below the answer. Grok never sees it, because in testing it presented the demo data as real.
+4. **Fall back.** If Grok isn't set up or fails, the reply shows the best passage and the tool result instead.
 
 | Department | Demo tool | Runs when the ticket has |
 |---|---|---|
